@@ -1,0 +1,169 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// User model for authentication
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  password     String
+  name         String
+  tenantId     String   @default("default")
+  tokenVersion Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  refreshTokens RefreshToken[]
+  groupMembers  GroupMember[]
+  auditLogs     AuditLog[]
+  bans          Ban[]
+
+  @@index([email])
+  @@index([tenantId])
+}
+
+// Refresh tokens for JWT authentication
+model RefreshToken {
+  id        String   @id @default(uuid())
+  token     String   @unique
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([token])
+}
+
+// Groups
+model Group {
+  id        String   @id @default(uuid())
+  tenantId  String
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members       GroupMember[]
+  bans          Ban[]
+  pinnedMessage PinnedMessage?
+  invites       Invite[]
+
+  @@index([tenantId])
+}
+
+// Group membership with roles
+enum Role {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+model GroupMember {
+  id       String   @id @default(uuid())
+  groupId  String
+  userId   String
+  role     Role     @default(MEMBER)
+  joinedAt DateTime @default(now())
+
+  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, userId])
+  @@index([groupId])
+  @@index([userId])
+}
+
+// Bans
+model Ban {
+  id          String    @id @default(uuid())
+  groupId     String
+  userId      String
+  bannedUntil DateTime?
+  reason      String?
+  createdAt   DateTime  @default(now())
+
+  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, userId])
+  @@index([groupId])
+  @@index([userId])
+}
+
+// Pinned messages (one per group)
+model PinnedMessage {
+  id        String @id @default(uuid())
+  groupId   String @unique
+  messageId String
+
+  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+}
+
+// Invites
+model Invite {
+  id        String    @id @default(uuid())
+  groupId   String
+  token     String    @unique
+  createdBy String
+  expiresAt DateTime
+  usedAt    DateTime?
+  usedBy    String?
+  createdAt DateTime  @default(now())
+
+  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@index([groupId])
+  @@index([token])
+}
+
+// Audit logs
+enum ActionType {
+  GROUP_CREATED
+  GROUP_RENAMED
+  GROUP_DELETED
+  MEMBER_ADDED
+  MEMBER_REMOVED
+  ROLE_CHANGED
+  USER_BANNED
+  USER_UNBANNED
+  MESSAGE_DELETED
+  MESSAGE_EDITED
+  FILE_UPLOADED
+  FILE_DELETED
+  MESSAGE_PINNED
+  MESSAGE_UNPINNED
+}
+
+enum EntityType {
+  GROUP
+  MEMBER
+  MESSAGE
+  FILE
+  BAN
+}
+
+model AuditLog {
+  id          String     @id @default(uuid())
+  tenantId    String
+  actorUserId String
+  actionType  ActionType
+  entityType  EntityType
+  entityId    String
+  metadata    Json?
+  createdAt   DateTime   @default(now())
+
+  actor User @relation(fields: [actorUserId], references: [id])
+
+  @@index([tenantId])
+  @@index([actorUserId])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
